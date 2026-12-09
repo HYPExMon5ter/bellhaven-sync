@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% set active = "checklist" %}
+{% block title %}Assessment checklist{% endblock %}
+{% block content %}
+<h1>Assessment checklist</h1>
+<p class="muted">Everything the assessment asks for, checked live against the review queue and the latest pipeline run.
+  Green means done, amber or red means something still needs you.</p>
+
+{% if counts.pending %}
+<div class="panel callout">
+  <h3>Next step: review {{ counts.pending }} proposal{{ "s" if counts.pending != 1 }}</h3>
+  <p class="muted small">Each proposal explains in plain English what it changes and why, with a checklist of evidence.
+    <strong>High confidence</strong> means every check passed. <strong>Medium</strong> means read the warning first.
+    <strong>Low</strong> means a check failed.</p>
+  <a href="/proposals"><button class="approve big" type="button">Open the review queue →</button></a>
+</div>
+{% endif %}
+
+{% for title, items in sections %}
+<h2>{{ title }}</h2>
+<div class="panel">
+  <ul class="checks">
+  {% for it in items %}
+    <li>{{ icon("pass" if it.ok else ("warn" if it.ok is none else "fail")) }}
+      <div><strong>{{ it.title }}</strong><div class="detail">{{ it.detail }}</div></div></li>
+  {% endfor %}
+  </ul>
+</div>
+{% endfor %}
+
+<h2>Billing rule audit (every ownership change)</h2>
+<p class="muted small">The rule: when an account moves to a different parent, if it has billing history <strong>and</strong> an unpaid balance
+  (both above $0), don't move it. Keep it, create a new account under the right parent, and link old → new with
+  <code>chow_current_account</code>. Otherwise, move the existing account directly.</p>
+<div class="scroll">
+<table>
+  <thead><tr><th>Account</th><th>From → To</th><th>Billing history</th><th>Unpaid balance</th><th>Rule requires</th><th>Proposal does</th><th>Follows rule</th><th>Decision</th></tr></thead>
+  <tbody>
+  {% for p in billing %}{% set r = p.payload.billing_rule %}
+    <tr>
+      <td><a href="/proposals/{{ p.id }}">{{ r.account_name }}</a></td>
+      <td>{{ r.from_parent }} → {{ r.to_parent }}</td>
+      <td>${{ "{:,.0f}".format(r.lifetime_revenue) }}</td>
+      <td>${{ "{:,.0f}".format(r.outstanding_ar) }}</td>
+      <td>{{ r.rule_requires }}</td>
+      <td>{{ r.action }}</td>
+      <td>{{ icon("pass" if follows_billing_rule(p) else "fail") }}</td>
+      <td><span class="pill">{{ {"pending": "to review", "applied": "approved"}.get(p.status.value, p.status.value) }}</span></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="muted">No ownership changes proposed.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2>Things only you can do</h2>
+<div class="panel">
+  <p class="muted small">Tick these off as you go. Ticks are saved in this browser only.</p>
+  <ul class="checks">
+  {% for key, label in manual %}
+    <li><input type="checkbox" id="m-{{ key }}" data-key="{{ key }}" style="width:18px;height:18px;margin-top:2px">
+      <label for="m-{{ key }}">{{ label }}</label></li>
+  {% endfor %}
+  </ul>
+</div>
+<script>
+  document.querySelectorAll("input[data-key]").forEach((box) => {
+    const key = "bellhaven-manual-" + box.dataset.key;
+    try { box.checked = localStorage.getItem(key) === "1"; } catch (e) {}
+    box.addEventListener("change", () => { try { localStorage.setItem(key, box.checked ? "1" : "0"); } catch (e) {} });
+  });
+</script>
+{% endblock %}

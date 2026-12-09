@@ -1,0 +1,9 @@
+# Daily reconciliation at 06:00 server time. The pipeline only queues proposals;
+# nothing reaches the CRM until a reviewer approves it in the review app.
+#
+# Runs on the same host as the review app so both share the SQLite queue
+# (data/bellhaven_sync.db). That shared state is what stops a re-run from
+# re-proposing anything already approved or rejected.
+#
+# Install with: crontab deploy/bellhaven-sync.cron  (adjust the path first)
+0 6 * * * cd /opt/bellhaven-sync && /usr/local/bin/uv run bellhaven-sync run >> /var/log/bellhaven-sync.log 2>&1

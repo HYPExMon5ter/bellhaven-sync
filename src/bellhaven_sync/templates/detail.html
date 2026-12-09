@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, tally, confidence %}
+{% set active = p.status.value %}
+{% block title %}#{{ p.id }} {{ p.title }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/proposals?status={{ p.status.value }}">&larr; Back to the list</a></p>
+<h1>{{ p.title }}</h1>
+<p>
+  <span class="pill">{{ kinds[p.kind].label }}</span>
+  {{ confidence(p.confidence, confidence_text) }}
+  {{ tally(p.payload.checks) }}
+  <span class="muted small">#{{ p.id }} · {{ {"pending": "waiting for review", "applied": "approved and written", "rejected": "rejected", "failed": "write failed", "superseded": "out of date"}[p.status.value] }}</span>
+</p>
+
+{% if p.error %}<div class="panel error"><strong>{{ "Problem:" if p.error.startswith("Undo failed") else "The CRM write failed:" }}</strong> {{ p.error }}</div>{% endif %}
+
+<div class="panel callout">
+  <h3>What this does</h3>
+  <p>{{ p.payload.summary }}</p>
+  <p class="muted small"><strong>What to check:</strong> {{ p.payload.review_hint }}</p>
+</div>
+
+{% set rec = recommendation(p) %}
+{% set conflict = decision_conflict(p) %}
+<div class="panel decision">
+  <div class="verdict v-{{ rec.verdict }}">
+    <div class="verdict-head">{{ icon({"approve": "pass", "review": "warn", "reject": "fail"}[rec.verdict]) }} <strong>{{ rec.label }}</strong></div>
+    <p class="small" style="margin:4px 0 0">{{ rec.explain }}</p>
+    {% if rec.concerns %}
+    <ul class="concerns">
+      {% for c in rec.concerns %}<li><strong>{{ c.label }}.</strong> {{ c.detail }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+
+  <div class="decision-row">
+    <div>
+      <div class="muted small">Current status</div>
+      <strong>{{ {"pending": "Waiting for your decision", "applied": "Approved: written to the CRM", "rejected": "Rejected: nothing written", "failed": "Approved, but the write failed", "superseded": "Out of date: no longer needed"}[p.status.value] }}</strong>
+      {% if p.decided_at %}<span class="muted small"> · {{ p.decided_at[:16] | replace("T", " ") }} UTC</span>{% endif %}
+      {% if p.recycled_account_id and p.status.value == "pending" %}
+      <div class="muted small">This was approved and then undone once. Approving again reuses the account it created
+        (<a href="{{ crm_url }}/{{ p.recycled_account_id }}" target="_blank" rel="noopener">{{ p.recycled_account_id }} ↗</a>) instead of making another.</div>
+      {% endif %}
+    </div>
+    <div class="actions">
+      {% if p.status.value in ("pending", "failed") %}
+        <form method="post" action="/proposals/{{ p.id }}/approve"><button class="approve big" type="submit">{{ "Retry" if p.status.value == "failed" else "Approve" }}: write to CRM</button></form>
+        <form method="post" action="/proposals/{{ p.id }}/reject"><button class="reject big" type="submit">Reject</button></form>
+      {% endif %}
+      {% if p.status.value == "rejected" %}
+        <form method="post" action="/proposals/{{ p.id }}/reopen"><button class="neutral big" type="submit">↺ Undo rejection (send back to review)</button></form>
+      {% endif %}
+      {% if p.results and p.status.value in ("applied", "failed") %}
+        <form method="post" action="/proposals/{{ p.id }}/revert"
+              onsubmit="return confirm('Undo this approval? Every field it changed goes back to its previous value{{ ', and the account it created is set to Inactive (the API cannot delete it)' if p.results | selectattr('op', 'equalto', 'create') | list }}. The proposal returns to the review queue.')">
+          <button class="neutral big" type="submit">↺ Undo approval (restore the CRM)</button></form>
+      {% endif %}
+    </div>
+  </div>
+  {% if conflict %}<div class="conflict">{{ icon("warn") }} {{ conflict }} If that was a mistake, use the undo button.</div>{% endif %}
+</div>
+
+{% if p.results %}
+<div class="panel">
+  <h3>Written to the CRM</h3>
+  <ul class="checks">
+  {% for r in p.results %}
+    <li>{{ icon("pass") }} <div>{{ "Created new account" if r.op == "create" else "Updated account" }}
+      <a href="{{ crm_url }}/{{ r.account_id }}" target="_blank" rel="noopener">{{ r.account_id }}: open in CRM ↗</a></div></li>
+  {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="grid2">
+{% for group, heading in [("identity", "Is this the right facility and account?"), ("rules", "Does the change follow the rules?")] %}
+  <div class="panel">
+    <h3>{{ heading }}</h3>
+    <ul class="checks">
+    {% for c in p.payload.checks if c.group == group %}
+      <li>{{ icon(c.status) }}<div>{{ c.label }}{% if c.detail %}<div class="detail">{{ c.detail }}</div>{% endif %}</div></li>
+    {% else %}
+      <li class="muted">Nothing to check.</li>
+    {% endfor %}
+    </ul>
+  </div>
+{% endfor %}
+</div>
+
+<h2>Website vs CRM, side by side</h2>
+{% set loc = p.payload.location %}
+<div class="scroll">
+<table>
+  <thead><tr><th></th>
+    <th>Bellhaven website{% if loc %}<br><a href="{{ loc.url }}" target="_blank" rel="noopener" style="text-transform:none">open page ↗</a>{% endif %}</th>
+    {% for a in p.payload.accounts %}<th>{{ a.role }}<br><a href="{{ crm_url }}/{{ a.account_id }}" target="_blank" rel="noopener" style="text-transform:none">{{ a.account_id }} ↗</a></th>{% endfor %}
+  </tr></thead>
+  <tbody>
+  {% set rows = [
+      ("Name", loc.name if loc else "not listed", "name"),
+      ("Address", (loc.street ~ ", " ~ loc.city ~ ", " ~ loc.state ~ " " ~ loc.zip) if loc else "not listed", "address"),
+      ("Parent company", "Bellhaven Senior Living" if loc else "n/a", "parent"),
+      ("Care type", (loc.care_offerings | join(", ")) if loc else "n/a", "care_type"),
+      ("Administrator", loc.administrator if loc else "n/a", "administrators"),
+      ("Phone", loc.phone if loc else "n/a", "phone"),
+      ("Status", "listed" if loc else "not listed", "status"),
+      ("Billing history", "n/a", "lifetime_revenue"),
+      ("Unpaid balance (AR)", "n/a", "outstanding_ar"),
+  ] %}
+  {% for label, site_value, key in rows %}
+    <tr><th style="text-transform:none;font-size:13px">{{ label }}</th><td>{{ site_value }}</td>
+      {% for a in p.payload.accounts %}<td>{% if key in ("lifetime_revenue", "outstanding_ar") %}${{ "{:,.0f}".format(a[key]) }}{% else %}{{ a[key] }}{% endif %}</td>{% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2>Exactly what gets written</h2>
+<div class="scroll">
+<table>
+  <thead><tr><th>Account</th><th>Field</th><th>Now</th><th>After approval</th></tr></thead>
+  <tbody>
+  {% for c in p.payload.changes %}
+    <tr>
+      <td>
+        {% if c.target == "new account" %}<em>New account</em>
+        {% else %}<a href="{{ crm_url }}/{{ c.target }}" target="_blank" rel="noopener">{{ c.target_name }} ↗</a><br><code class="muted">{{ c.target }}</code>{% endif %}
+      </td>
+      <td><code>{{ c.field }}</code></td>
+      <td>{% if c.before not in (None, "") %}<span class="before">{{ c.before }}</span>{% else %}<span class="muted">(empty)</span>{% endif %}</td>
+      <td><span class="after">{{ c.after }}</span></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="muted small">A note explaining the change is also added to each updated account, except an old account kept for billing, which is left untouched.</p>
+
+<details style="margin-top:14px">
+  <summary class="muted small">Technical: exact API calls (including note text)</summary>
+  <pre>{{ p.payload.operations | tojson(indent=2) }}</pre>
+</details>
+{% endblock %}

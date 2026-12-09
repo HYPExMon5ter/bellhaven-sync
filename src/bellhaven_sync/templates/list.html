@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tally %}
+{% set active = status.value %}
+{% block content %}
+{% set heading = {"pending": "To review", "applied": "Approved (written to the CRM)", "rejected": "Rejected", "failed": "Failed to write", "superseded": "Out of date"}[status.value] %}
+<h1>{{ heading }}</h1>
+{% if status.value == "pending" %}
+<p class="muted">Each item is one proposed CRM change. Nothing is written until you approve it. Open an item to see its full
+  checklist and a side-by-side comparison, or approve straight from this list when it's high confidence.</p>
+<div class="panel small">
+  <span class="rec rec-approve">✓ Approve</span> every check passed &nbsp;·&nbsp;
+  <span class="rec rec-review">! Review, then approve</span> follows the rules, but read the warning first &nbsp;·&nbsp;
+  <span class="rec rec-reject">✗ Reject</span> a check failed
+  {% if high_count %}
+  <form method="post" action="/proposals/approve-high-confidence" style="margin-top:10px"
+        onsubmit="return confirm('Approve and write all {{ high_count }} proposals marked Approve to the CRM?')">
+    <button class="approve" type="submit">Approve all {{ high_count }} marked “✓ Approve”</button>
+    <span class="muted">The “Review” and “Reject” ones stay here for you to look at one by one.</span>
+  </form>
+  {% endif %}
+</div>
+{% elif status.value == "superseded" %}
+<p class="muted">The pipeline no longer produces these because the website or CRM changed since. Kept for the record.</p>
+{% elif status.value == "failed" %}
+<p class="muted">Approved, but the CRM rejected the write. Open one to see the error and retry.</p>
+{% endif %}
+
+{% for kind, items in groups %}
+<h2>{{ kinds[kind].label }} <span class="muted">({{ items | length }})</span></h2>
+<p class="muted small">{{ kinds[kind].explain }}</p>
+<div class="scroll">
+<table>
+  <tbody>
+  {% for p in items %}
+    <tr>
+      <td style="width:56%">
+        <a href="/proposals/{{ p.id }}"><strong>{{ p.title }}</strong></a>
+        <div class="muted small">{{ p.payload.summary }}</div>
+      </td>
+      {% set rec = recommendation(p) %}
+      <td style="width:22%">
+        <span class="rec rec-{{ rec.verdict }}">{{ {"approve": "✓", "review": "!", "reject": "✗"}[rec.verdict] }} {{ rec.short }}</span><br>
+        {{ tally(p.payload.checks) }}
+        {% if rec.concerns %}<div class="small" style="color:var(--warn)">{{ rec.concerns | map(attribute="label") | join("; ") }}</div>{% endif %}
+      </td>
+      <td>
+        {% if p.status.value in ("pending", "failed") %}
+        <div class="actions">
+          <form method="post" action="/proposals/{{ p.id }}/approve?from=list"><button class="approve" type="submit">Approve</button></form>
+          <form method="post" action="/proposals/{{ p.id }}/reject?from=list"><button class="reject" type="submit">Reject</button></form>
+        </div>
+        {% else %}
+        <div class="muted small">{{ (p.decided_at or p.created_at)[:16] | replace("T", " ") }}</div>
+        {% if decision_conflict(p) %}<div class="small" style="color:var(--warn);font-weight:600">! {{ decision_conflict(p) }}</div>{% endif %}
+        {% if p.status.value == "rejected" %}
+        <form method="post" action="/proposals/{{ p.id }}/reopen"><button class="neutral" type="submit">↺ Undo rejection</button></form>
+        {% elif p.status.value == "applied" %}
+        <a href="/proposals/{{ p.id }}" class="small">Undo approval on the detail page →</a>
+        {% endif %}
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="panel muted">Nothing here.{% if status.value == "pending" %} The queue is empty. Check the <a href="/checklist">checklist</a>.{% endif %}</div>
+{% endfor %}
+{% endblock %}

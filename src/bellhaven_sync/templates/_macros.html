@@ -1,0 +1,18 @@
+{% macro icon(status) -%}
+<span class="icon i-{{ status }}" title="{{ status }}">{{ {"pass": "✓", "warn": "!", "fail": "✗", "info": "i"}[status] }}</span>
+{%- endmacro %}
+
+{% macro tally(checks) -%}
+{% set n_pass = checks | selectattr("status", "equalto", "pass") | list | length %}
+{% set n_warn = checks | selectattr("status", "equalto", "warn") | list | length %}
+{% set n_fail = checks | selectattr("status", "equalto", "fail") | list | length %}
+<span class="tally">
+  <span style="color:var(--pass)">✓ {{ n_pass }} passed</span>
+  {% if n_warn %}<span style="color:var(--warn)">! {{ n_warn }} warning{{ "s" if n_warn > 1 }}</span>{% endif %}
+  {% if n_fail %}<span style="color:var(--fail)">✗ {{ n_fail }} failed</span>{% endif %}
+</span>
+{%- endmacro %}
+
+{% macro confidence(value, confidence_text) -%}
+<span class="pill c-{{ value }}" title="{{ confidence_text[value] }}">{{ value | capitalize }} confidence</span>
+{%- endmacro %}

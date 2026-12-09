@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Bellhaven sync review{% endblock %}</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --ink: #1d2230; --muted: #5d6576; --line: #e3e6ec;
+    --accent: #2e5d50; --pass: #1f7a4d; --pass-bg: #e5f6ec; --warn: #8a5300; --warn-bg: #fff4dc;
+    --fail: #b42318; --fail-bg: #fde8e7; --info-bg: #eef1f5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: var(--accent); color: #fff; padding: 10px 24px; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  header strong { font-size: 16px; margin-right: 6px; }
+  header a { color: #fff; text-decoration: none; opacity: .85; font-size: 14px; }
+  header a.on, header a:hover { opacity: 1; text-decoration: underline; }
+  header .badge { background: #fff; color: var(--accent); border-radius: 99px; padding: 0 7px; font-weight: 700; font-size: 12px; margin-left: 2px; }
+  header form { margin-left: auto; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  h2 { font-size: 17px; margin: 28px 0 10px; }
+  h3 { font-size: 15px; margin: 0 0 8px; }
+  p { margin: 0 0 10px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
+  .callout { border-left: 4px solid var(--accent); }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; background: #fafbfc; }
+  a { color: var(--accent); }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--info-bg); }
+  .c-high, .s-pass { background: var(--pass-bg); color: var(--pass); }
+  .c-medium, .s-warn { background: var(--warn-bg); color: var(--warn); }
+  .c-low, .s-fail { background: var(--fail-bg); color: var(--fail); }
+  .before { color: var(--fail); text-decoration: line-through; } .after { color: var(--pass); font-weight: 600; }
+  button { font: inherit; font-size: 14px; border: 0; border-radius: 6px; padding: 7px 14px; cursor: pointer; color: #fff; }
+  button.big { padding: 10px 20px; font-size: 15px; }
+  .approve { background: var(--pass); } .reject { background: var(--fail); } .neutral { background: #fff; color: var(--accent); border: 1px solid var(--line); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .actions form { margin: 0; }
+  .error { background: var(--fail-bg); color: var(--fail); }
+  .icon { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; font-size: 13px; font-weight: 700; flex: none; }
+  .i-pass { background: var(--pass-bg); color: var(--pass); }
+  .i-warn { background: var(--warn-bg); color: var(--warn); }
+  .i-fail { background: var(--fail-bg); color: var(--fail); }
+  .i-info { background: var(--info-bg); color: var(--muted); }
+  ul.checks { list-style: none; margin: 0; padding: 0; }
+  ul.checks li { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line); }
+  ul.checks li:last-child { border-bottom: 0; }
+  ul.checks .detail { color: var(--muted); font-size: 13px; }
+  .tally { white-space: nowrap; font-size: 13px; }
+  .tally span { margin-right: 8px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+  code, pre { font: 12.5px ui-monospace, SFMono-Regular, Consolas, monospace; }
+  pre { background: #f2f4f7; padding: 10px; border-radius: 6px; overflow-x: auto; }
+  .scroll { overflow-x: auto; }
+  .verdict { border-radius: 8px; padding: 12px 14px; }
+  .verdict-head { display: flex; gap: 8px; align-items: center; font-size: 16px; }
+  .v-approve { background: var(--pass-bg); } .v-review { background: var(--warn-bg); } .v-reject { background: var(--fail-bg); }
+  .concerns { margin: 8px 0 0; padding-left: 20px; font-size: 13.5px; } .concerns li { margin: 4px 0; }
+  .decision-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 14px; }
+  .conflict { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding: 10px 12px; border-radius: 6px; background: var(--warn-bg); color: var(--warn); font-weight: 600; }
+  .rec { display: inline-block; padding: 2px 9px; border-radius: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .rec-approve { background: var(--pass-bg); color: var(--pass); } .rec-review { background: var(--warn-bg); color: var(--warn); } .rec-reject { background: var(--fail-bg); color: var(--fail); }
+</style>
+</head>
+<body>
+<header>
+  <strong>Bellhaven sync</strong>
+  <a href="/checklist" class="{{ 'on' if active == 'checklist' }}">Checklist</a>
+  <a href="/proposals?status=pending" class="{{ 'on' if active == 'pending' }}">To review <span class="badge">{{ counts.pending }}</span></a>
+  {% for key, label in [("applied", "Approved"), ("rejected", "Rejected"), ("failed", "Failed"), ("superseded", "Out of date")] %}
+    <a href="/proposals?status={{ key }}" class="{{ 'on' if active == key }}">{{ label }} ({{ counts[key] }})</a>
+  {% endfor %}
+  <a href="/report" class="{{ 'on' if active == 'report' }}">All locations</a>
+  <a href="{{ crm_url }}" target="_blank" rel="noopener">CRM ↗</a>
+  <form method="post" action="/run"><button class="neutral" type="submit">Run pipeline now</button></form>
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

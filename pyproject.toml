@@ -1,0 +1,37 @@
+[project]
+name = "bellhaven-sync"
+version = "0.1.0"
+description = "Reconciles Bellhaven Senior Living's website against the CRM and queues reviewed fixes."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "fastapi>=0.166.0",
+    "httpx>=0.29.0",
+    "jinja2>=3.1.6",
+    "python-dotenv>=1.2.4",
+    "rapidfuzz>=3.14.7",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[project.scripts]
+bellhaven-sync = "bellhaven_sync.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bellhaven_sync"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+    # Raised by fastapi.testclient itself on current Starlette; not actionable here.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

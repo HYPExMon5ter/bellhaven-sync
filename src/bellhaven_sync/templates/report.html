@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% set active = "report" %}
+{% block title %}All locations{% endblock %}
+{% block content %}
+<h1>All locations</h1>
+{% if not run %}
+<div class="panel muted">No runs yet. Click “Run pipeline now”, or run <code>uv run bellhaven-sync run</code>.</div>
+{% else %}
+{% set s = run.summary %}
+<p class="muted">How every community on Bellhaven's website lines up with the CRM, from the latest run
+  (#{{ run.id }}, {{ run.finished_at[:16] | replace("T", " ") }} UTC): {{ s.locations_scraped }} website communities checked
+  against {{ s.crm_accounts }} CRM accounts. This run queued {{ s.queue.new }} new proposal(s) and kept
+  {{ s.queue.refreshed }} still waiting. It skipped {{ s.queue.skipped_decided }} you already decided and marked
+  {{ s.queue.superseded }} as out of date.</p>
+
+<div class="panel small">
+  <span class="pill c-high">Correct already</span> found the right account and nothing needs changing &nbsp;·&nbsp;
+  <span class="pill c-medium">Needs a fix</span> found the account but something is wrong (see its proposals) &nbsp;·&nbsp;
+  <span class="pill">Missing</span> no CRM account yet, so one will be created
+</div>
+
+<div class="scroll">
+<table>
+  <thead><tr><th>Website community</th><th>Result</th><th>Matched CRM account</th><th>Extra copies</th><th>Proposed changes</th></tr></thead>
+  <tbody>
+  {% for r in run.report.locations %}
+    <tr>
+      <td><a href="{{ r.url }}" target="_blank" rel="noopener">{{ r.location }}</a><br><span class="muted small">{{ r.city }}</span></td>
+      <td><span class="pill {{ {'confident_match': 'c-high', 'needs_fix': 'c-medium', 'new': ''}[r.status] }}">{{ {"confident_match": "Correct already", "needs_fix": "Needs a fix", "new": "Missing"}[r.status] }}</span></td>
+      <td>{% if r.account_id %}<a href="{{ crm_url }}/{{ r.account_id }}" target="_blank" rel="noopener">{{ r.account_name }} ↗</a>{% else %}<span class="muted">none</span>{% endif %}</td>
+      <td>{% for d in r.duplicates %}<a href="{{ crm_url }}/{{ d }}" target="_blank" rel="noopener"><code>{{ d }}</code></a><br>{% else %}<span class="muted">none</span>{% endfor %}</td>
+      <td class="small">{% for t in r.proposals %}{{ t }}<br>{% else %}<span class="muted">none</span>{% endfor %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2>Under Bellhaven in the CRM, but not on the website</h2>
+<div class="scroll">
+<table>
+  <thead><tr><th>CRM account</th><th>Address</th><th>What we propose</th></tr></thead>
+  <tbody>
+  {% for a in run.report.unlisted_accounts %}
+    <tr>
+      <td><a href="{{ crm_url }}/{{ a.account_id }}" target="_blank" rel="noopener">{{ a.name }} ↗</a></td>
+      <td>{{ a.address }}</td>
+      <td>{{ a.proposal }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="3" class="muted">None.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}
